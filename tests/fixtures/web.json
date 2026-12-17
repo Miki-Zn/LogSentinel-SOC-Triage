@@ -1,0 +1,17 @@
+[
+  {
+    "timestamp": "2026-12-14T08:03:50Z",
+    "remote_addr": "192.0.2.250",
+    "http_x_forwarded_for": "203.0.113.61",
+    "method": "GET",
+    "uri": "/assets/missing.png",
+    "status": 404
+  },
+  {
+    "timestamp": "2026-12-14T08:04:30Z",
+    "remote_addr": "198.51.100.45",
+    "request": "GET /../archive/ HTTP/1.1",
+    "status": 403,
+    "http_user_agent": "Synthetic"
+  }
+]

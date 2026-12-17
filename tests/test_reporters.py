@@ -30,13 +30,21 @@ def run(tmp, args):
 def test_combined(tmp_path):
     data, text = run(tmp_path, [*ARGS, "--raw-evidence"])
     meta = data["metadata"]
-    assert meta["rules"] == {"SSH-01": 1, "SSH-02": 1, "WEB-01": 2, "WEB-02": 1}
-    assert meta["severity"] == {"CRITICAL": 1, "HIGH": 2, "MEDIUM": 2}
+    assert meta["rules"] == {
+        "SSH-01": 1,
+        "SSH-02": 1,
+        "SSH-03": 1,
+        "SSH-04": 0,
+        "WEB-01": 2,
+        "WEB-02": 1,
+        "CORR-01": 0,
+    }
+    assert meta["severity"] == {"CRITICAL": 1, "HIGH": 3, "MEDIUM": 2}
     assert meta["parsed_lines"] == 27 and meta["unparsed_lines"] == 1
     assert meta["first"].startswith("2026-12-14T08:00:00") and meta["last"].startswith(
         "2026-12-14T08:03:02"
     )
-    assert len(data["alerts"]) == 5 and len(data["suspicious_ips"]) == 2
+    assert len(data["alerts"]) == 6 and len(data["suspicious_ips"]) == 2
     assert [s["events"] for s in data["suspicious_ips"]] == [12, 12]
     assert "Accepted publickey for sample" in text and "HIGH · WEB-01" in text
     assert meta["enrichment"] == "Disabled" and "Recommended Containment Actions" in text
@@ -129,7 +137,7 @@ def test_mock_failure_preserves_outputs(tmp_path, monkeypatch):
     monkeypatch.setenv("VT_API_KEY", "fixture-only")
     data, text = run(tmp_path, [*ARGS, "--enrich", "--cache", str(tmp_path / "data.db")])
     assert data["metadata"]["enrichment"] == "Unavailable" and "Unavailable" in text
-    assert "fixture-only" not in str(data) + text and len(data["alerts"]) == 5
+    assert "fixture-only" not in str(data) + text and len(data["alerts"]) == 6
 
 
 def test_refuse_overwrite(tmp_path):

@@ -4,3 +4,6 @@ ssh_window: 300
 success_window: 900
 web_errors: 10
 web_window: 60
+ssh_account_failures: 5
+baseline_logins: 3
+cross_window: 900

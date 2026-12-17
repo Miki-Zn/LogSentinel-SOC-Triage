@@ -2,6 +2,8 @@ from collections import deque
 
 from ..models import TriageAlert
 
+FAILURES = {"Failed password", "Failed publickey", "Failed login", "Invalid user"}
+
 
 class SSHRules:
     """One chronological client stream. Keep only the most recent threshold witnesses."""
@@ -36,7 +38,7 @@ class SSHRules:
                     [before.proof(), e.proof()],
                 )
             return
-        if e.kind not in ("Failed password", "Invalid user"):
+        if e.kind not in FAILURES:
             return
         window = self.c["ssh_window"]
         while self.failures and (e.time - self.failures[0].time).total_seconds() > window:

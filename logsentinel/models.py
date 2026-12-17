@@ -25,11 +25,21 @@ class LogEvent:
     source: str = ""
     line: int = 0
     evidence: str = ""
+    forwarding: str = "absent"
+    record: int = 0
+    account_ref: str = ""
 
     def proof(self):
-        return dict(
+        result = dict(
             time=self.time.isoformat(), source=self.source, line=self.line, text=self.evidence
         )
+        if self.account_ref:
+            result["account_ref"] = self.account_ref
+        if self.record:
+            result["record"] = self.record
+        if self.forwarding != "absent":
+            result["forwarding"] = self.forwarding
+        return result
 
 
 @dataclass
@@ -40,6 +50,8 @@ class TriageAlert:
     time: str
     description: str
     evidence: list[dict]
+    signals: list[str] = field(default_factory=list)
+    context: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -62,7 +74,9 @@ class TriageReport:
     excluded_lines: int = 0
     severity: dict = field(default_factory=lambda: dict(CRITICAL=0, HIGH=0, MEDIUM=0))
     rules: dict = field(
-        default_factory=lambda: {"SSH-01": 0, "SSH-02": 0, "WEB-01": 0, "WEB-02": 0}
+        default_factory=lambda: dict.fromkeys(
+            ("SSH-01", "SSH-02", "SSH-03", "SSH-04", "WEB-01", "WEB-02", "CORR-01"), 0
+        )
     )
     enrichment: str = "Disabled"
     enrichment_limit: int = 20
@@ -70,3 +84,9 @@ class TriageReport:
     enriched_ips: int = 0
     suspicious_ips: int = 0
     syslog_year: int = 0
+    default_tz: str = "UTC"
+    trusted_proxy_count: int = 0
+    quiet_static: bool = False
+    static_suppressed: int = 0
+    signals: dict = field(default_factory=dict)
+    max_input_mib: int = 512
