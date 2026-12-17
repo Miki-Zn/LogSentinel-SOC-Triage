@@ -102,7 +102,3 @@ Sensitive path or traversal indicator.
 **Evidence** web-2 · line 12 · 2026-12-14T08:01:14+00:00
 
     198.51.100.27 - - [14/Dec/2026:09:01:14 +0100] "GET /.env HTTP/1.1" 403 128 "-" "nikto/fixture"
-
-## Verification
-
-See [RELEASE.md](RELEASE.md) for the checks and limits. The tests use mock HTTP responses and temporary inputs. No service access or administrator rights are needed.
