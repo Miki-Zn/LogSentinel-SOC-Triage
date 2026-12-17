@@ -1,0 +1,15 @@
+Dec 14 08:00:00 lab sshd[100]: Failed password for demo from 203.0.113.8 port 41000 ssh2
+Dec 14 08:00:01 lab sshd[101]: Failed password for demo from 203.0.113.8 port 41000 ssh2
+Dec 14 08:00:02 lab sshd[102]: Failed password for demo from 203.0.113.8 port 41000 ssh2
+Dec 14 08:00:03 lab sshd[103]: Failed password for demo from 203.0.113.8 port 41000 ssh2
+Dec 14 08:00:04 lab sshd[104]: Failed password for demo from 203.0.113.8 port 41000 ssh2
+Dec 14 08:00:05 lab sshd[105]: Failed password for demo from 203.0.113.8 port 41000 ssh2
+Dec 14 08:00:06 lab sshd[106]: Failed password for demo from 203.0.113.8 port 41000 ssh2
+Dec 14 08:00:07 lab sshd[107]: Failed password for demo from 203.0.113.8 port 41000 ssh2
+Dec 14 08:00:08 lab sshd[108]: Failed password for demo from 203.0.113.8 port 41000 ssh2
+Dec 14 08:00:09 lab sshd[109]: Failed password for demo from 203.0.113.8 port 41000 ssh2
+Dec 14 08:00:10 lab sshd[110]: Failed password for demo from 203.0.113.8 port 41000 ssh2
+Dec 14 08:02:00 lab sshd[120]: Accepted publickey for sample from 203.0.113.8 port 41011 ssh2
+Dec 14 08:03:00 lab sshd[121]: Invalid user example from 192.0.2.15 port 42100
+Dec 14 08:03:02 lab sshd[122]: Connection closed by authenticating user example 192.0.2.15 port 42100 [preauth]
+broken synthetic record

@@ -1,0 +1,6 @@
+ssh_failures: 10
+ssh_users: 5
+ssh_window: 300
+success_window: 900
+web_errors: 10
+web_window: 60
