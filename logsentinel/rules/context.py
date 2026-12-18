@@ -2,7 +2,7 @@
 
 from collections import deque
 
-from ..models import TriageAlert
+from ..models import LogEvent, TriageAlert
 from .ssh_rules import FAILURES
 
 
@@ -16,7 +16,7 @@ class AccountFailures:
     def __init__(self, config):
         self.window = config["ssh_window"]
         self.limit = config["ssh_account_failures"]
-        self.recent = deque(maxlen=self.limit + 1)
+        self.recent: deque[LogEvent] = deque(maxlen=self.limit + 1)
         self.active = False
 
     def check(self, e):
@@ -124,7 +124,7 @@ class CrossSource:
             direction = "web_then_ssh"
         else:
             return
-        if not other or not 0 <= gap(other, e) <= self.window:
+        if not other or not self.ssh or not self.web or not 0 <= gap(other, e) <= self.window:
             return
         success = self.ssh.kind.startswith("Accepted")
         if self.last_hit:

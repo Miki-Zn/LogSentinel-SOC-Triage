@@ -1,4 +1,4 @@
-# LogSentinel SOC Triage · v1.1.0
+# LogSentinel SOC Triage · v2.0.0
 
 Review **exported** SSH and web logs together on a local machine. The tool builds an ordered timeline, identifies activity worth checking and saves a Markdown brief plus machine-readable JSON. Each finding points back to the original records. No collector, listener, administrator privileges or API key is needed for the demo. No access controls are changed.
 
@@ -7,7 +7,7 @@ Review **exported** SSH and web logs together on a local machine. The tool build
 Extract the complete ZIP. On Windows with Python 3.11+ and the Python launcher installed, open **demo.cmd**. The launcher uses only six bundled fictional exports, creates a fresh reports folder and opens it after success. The command-line equivalent is below. On Linux and macOS replace `py -3` with `python3`.
 
 ```powershell
-py -3 -m logsentinel --year 2026 --default-tz UTC --trusted-proxy 192.0.2.250 --quiet-static --auth-log tests/fixtures/auth.log tests/fixtures/auth.log.1.gz tests/fixtures/auth.ndjson --web-log tests/fixtures/nginx_access.log tests/fixtures/access.log.1.gz tests/fixtures/web.json --output-dir reports/demo
+py -3 -m logsentinel --year 2026 --default-tz UTC --trusted-proxy 192.0.2.250 --quiet-static --auth-log tests/fixtures/auth.log tests/fixtures/auth.log.1.gz tests/fixtures/auth.ndjson --web-log tests/fixtures/nginx_access.log tests/fixtures/access.log.1.gz tests/fixtures/web.json --context 2 --export csv jsonl sarif --output-dir reports/demo
 ```
 
 Expect **40 parsed records, one intentionally damaged record and 12 alerts** across seven rules. The two compressed inputs can be passed directly. The proxy address in this example is a fictional fixture.
@@ -17,7 +17,54 @@ Expect **40 parsed records, one intentionally damaged record and 12 alerts** acr
 3. Find the `SSH-03` entry for six clients. Its account label also appears in the login evidence. That label is valid only for this run.
 4. Open `triage_summary.json` for per-alert signals, time differences, counts and evidence. Only the supplied fictional exports contribute to these observations.
 
-Run `py -3 -m logsentinel --help` for all options. Each command needs a fresh output directory or an existing directory without the two target files. Exit code 0 means both reports were written. Invalid options, unusable inputs and output failures return 2. A completed run can include unparsed records.
+Run `py -3 -m logsentinel --help` for all options. Each command needs a fresh output directory or an existing directory without any requested target file. Exit code 0 means the requested files were written. Invalid options, unusable inputs and output failures return 2. A completed run can include unparsed records.
+
+## Review a shift
+
+Generate a fictional dataset, compare the state before and after the last SSH login, and export the selected findings. Run these commands from the extracted folder. Use a fresh output directory for each command.
+
+```powershell
+py -3 -m logsentinel.generate --rows 50 --output-dir demo-logs
+py -3 -m logsentinel --auth-log demo-logs/auth.ndjson --web-log demo-logs/web.ndjson --until 2026-01-01T00:00:26Z --output-dir reports/before
+py -3 -m logsentinel --auth-log demo-logs/auth.ndjson --web-log demo-logs/web.ndjson --context 2 --diff reports/before/triage_summary.json --export csv jsonl sarif --output-dir reports/after
+py -3 -m logsentinel diff reports/before/triage_summary.json reports/after/triage_summary.json --output-dir reports/comparison
+```
+
+Open `reports/after/incident_report.md` at **Changes since the previous report**. The address was already flagged in the first report. The later login adds one CRITICAL finding and no new IP. Both comparison commands write the same `triage_diff.json`. The standalone command needs only the two saved summaries.
+
+The generator writes 11 to 500,000 deterministic web records to `web.ndjson` and 12 SSH records to `auth.ndjson`. It uses documentation addresses and a fictional account. Generation and analysis of these files are entirely local.
+
+### Narrow the investigation
+
+```powershell
+py -3 -m logsentinel --auth-log demo-logs/auth.ndjson --web-log demo-logs/web.ndjson --ip 203.0.113.8 --allowlist 192.0.2.0/24 --since 2026-01-01 --until 2026-01-02 --min-severity HIGH --context 2 --output-dir reports/focused
+```
+
+| Option | Selection behavior |
+|---|---|
+| `--ip` | Exact IPv4 or IPv6 client after trusted proxy attribution. Repeat to include multiple addresses. IPv4-mapped addresses are normalized. |
+| `--allowlist` | Exclude an IP, a CIDR network or a UTF-8 file of up to 1 MiB per file. Use one IP or network per line. Blank lines and comments starting with `#` are ignored. Repeat as needed. Use `--allowlist known.txt` or `--allowlist "@known.txt"` to specify a local file. Exclusion takes priority over inclusion. Invalid entries stop the run. |
+| `--since` and `--until` | Inclusive start and exclusive end. ISO dates mean midnight. ISO times can use Z or a numeric offset. A missing offset uses `--default-tz`. Either limit can be omitted. |
+| `--min-severity` | MEDIUM (default), HIGH or CRITICAL. Filters the findings after detection. Lower-priority signals still contribute to correlations. Only retained findings contribute to suspicious IPs and exports. |
+| `--context N` | Include up to N records before and after each piece of evidence in Markdown. Default 0, maximum 50. Also accepts `--context-lines`. |
+
+Time, client and allowlist exclusions run **before correlation**. A preceding failure outside the window cannot contribute to a later finding. Include enough prior history for the rules in use. The parsed count includes filtered input. Per-source JSON metadata records the first applicable exclusion reason. Event counts in the IP table reflect selected observations.
+
+Neighbors follow file order within the same source, including decompressed logs. The `>` marker identifies the match. JSON arrays use neighboring items with their item numbers and starting lines. Invalid or excluded records use placeholders. Context uses summaries by default. **Enabling `--raw-evidence` also includes original text from eligible neighboring records in Markdown.** Treat these local reports as confidential. Larger windows can increase disk and output use, especially where many findings overlap.
+
+### Compare and export
+
+Comparison uses the flagged IP sets and counts CRITICAL occurrences by rule, normalized address and exact UTC instant. A repeated occurrence with the same key is counted only in excess of the previous multiplicity. Random account labels, line movement and text changes do not affect that key. Simultaneous events matching that key cannot be individually distinguished. A new finding means new to this comparison. With different filters, input coverage or thresholds, differences may reflect selection. Check those settings before interpreting the change.
+
+Use original v1.1 or v1.2 summaries with the three sections `metadata`, `alerts` and `suspicious_ips`. Parsing is incremental, with a limit of 4,194,304 characters per metadata object, alert or client entry. Inconsistent severity totals or mismatched address sets stop comparison.
+
+| Option | Output | Contents |
+|---|---|---|
+| `--export csv` | `findings.csv` | One row per finding and a header. Lists use JSON inside CSV fields. |
+| `--export jsonl` | `findings.jsonl` | One JSON object per line for local ticket or SOAR import. |
+| `--export sarif` | `findings.sarif` | SARIF 2.1.0 with a primary evidence location using a source alias. HIGH and CRITICAL map to error, MEDIUM maps to warning. Original severity and all references remain in properties. |
+
+Combine formats after one flag or repeat it. IP addresses, time, rule, severity, signals and evidence references are included. These files omit raw excerpts, local paths and account labels, even in raw mode. Review data-handling requirements before sharing. All outputs stay local until you decide to transfer them.
 
 ## Inputs
 
@@ -117,6 +164,24 @@ Only enable this option if the client addresses may be shared with those provide
 
 The default limit is 20 distinct eligible clients ranked by observed event count. A limit of 0 disables lookups. Each configured provider receives at most one lookup per selected IP. Successful fields are cached by provider and address for 24 hours in `.cache/reputation.db` or the file specified with `--cache`. Restrict access to this local database. Use a dedicated fresh path. A timeout, authentication failure, 429 or server error stops new requests to that provider for the run. Other providers can continue. Check the provider terms and account limits before use.
 
+On POSIX, the effective user must own the immediate cache directory. It must not be writable by group or others. New directories use mode 0700. The database and any existing SQLite sidecars must be regular files owned by that user with one link and mode 0600 or stricter. Use a dedicated location under trusted parent directories. The tool refuses unsafe cache permissions and skips lookups. It leaves existing permissions unchanged and records a cache issue in the report. Windows uses the filesystem's access controls. Configure a private folder there.
+
 ## Verification
 
 See [RELEASE.md](RELEASE.md) for the version checks. All bundled log files and examples are synthetic. Optional reputation providers use mocked responses in the tests.
+
+For development, install the dev extras from a prepared local directory with the package dependencies and build tools. Windows benchmark runs additionally use psutil. Run each performance check in a fresh process.
+
+```powershell
+py -3 -m pip install --no-index --find-links YOUR_LOCAL_WHEEL_DIRECTORY ".[dev]"
+py -3 -m ruff format --check logsentinel tests
+py -3 -m ruff check logsentinel tests
+py -3 -m mypy logsentinel
+py -3 -m pytest -q
+py -3 -m logsentinel.benchmark --rows 100000 --max-seconds 120 --max-mib 192 --json metrics-100k.json
+py -3 -m logsentinel.benchmark --rows 500000 --max-seconds 120 --max-mib 192 --json metrics-500k.json
+```
+
+The benchmark writes one synthetic NDJSON web file, times CLI analysis through report generation and checks the parsed count and expected single WEB-01 finding. The timer excludes fixture generation. The peak memory measure includes the entire process from startup through analysis, including the generator. It uses peak working set on Windows and peak RSS on supported Unix systems. SQLite temporary storage and filesystem cache are separate from the process metric. Logged results go to stdout and optionally to a new JSON file. Exit 1 indicates an exceeded limit or unexpected analysis, while 2 indicates a setup or input failure.
+
+[GitHub Actions](.github/workflows/ci.yml) defines Python 3.11 and 3.13 jobs on Ubuntu. The 3.13 job runs the 100,000-row gate with a 120-second and 192 MiB budget. Hosted CI requires runner and dependency downloads. Tests themselves reject network use and rely on synthetic fixtures.

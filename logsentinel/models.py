@@ -82,6 +82,7 @@ class TriageReport:
     enrichment_limit: int = 20
     providers: dict = field(default_factory=dict)
     enriched_ips: int = 0
+    cache_issue: str | None = None
     suspicious_ips: int = 0
     syslog_year: int = 0
     default_tz: str = "UTC"
@@ -90,3 +91,8 @@ class TriageReport:
     static_suppressed: int = 0
     signals: dict = field(default_factory=dict)
     max_input_mib: int = 512
+    min_severity: str = "MEDIUM"
+    context_lines: int = 0
+    filters: dict = field(default_factory=dict)
+    skipped_by_severity: int = 0
+    comparison: dict | None = None

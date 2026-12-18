@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "logsentinel-soc-triage"
-version = "1.1.0"
+version = "1.2.0"
 description = "Local triage for exported SSH and web access logs"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,6 +12,18 @@ dependencies = ["requests>=2.31,<3", "PyYAML>=6,<7"]
 
 [project.scripts]
 logsentinel = "logsentinel.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10", "ruff>=0.9,<1", "mypy>=1.14,<2", "psutil>=5.9; sys_platform == 'win32'"]
+
+[tool.mypy]
+python_version = "3.11"
+check_untyped_defs = true
+ignore_missing_imports = false
+
+[[tool.mypy.overrides]]
+module = ["requests.*", "yaml.*", "psutil.*"]
+ignore_missing_imports = true
 
 [tool.setuptools.packages.find]
 include = ["logsentinel*"]

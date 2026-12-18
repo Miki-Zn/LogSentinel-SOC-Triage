@@ -1,5 +1,6 @@
 from html import escape
 
+from .. import comparison
 from ..engine import alerts, suspects
 
 
@@ -18,10 +19,25 @@ def write(out, db, report):
     line()
     line(f"**Period (UTC)** {report.first or 'Unknown'} to {report.last or 'Unknown'}  ")
     line(f"**Enrichment** {report.enrichment}  ")
+    if report.cache_issue:
+        line(
+            f"**Reputation cache** {report.cache_issue}. Check local ownership, permissions and path. Lookups skipped.  "
+        )
     line(f"**Evidence mode** {report.evidence_mode}  ")
     line(
         f"**Records** {report.parsed_lines} parsed, {report.unparsed_lines} unparsed, {report.excluded_lines} excluded from correlation  "
     )
+    line(
+        f"**Minimum severity** {report.min_severity} · {report.skipped_by_severity} findings below threshold  "
+    )
+    if report.filters:
+        f = report.filters
+        line(
+            f"**Client selection** {f['ip_count'] or 'all'} · Allowlist entries {f['allowlist_count']}  "
+        )
+        line(
+            f"**Window (UTC)** {f['since'] or 'open'} inclusive to {f['until'] or 'open'} exclusive  "
+        )
     line(f"**Flagged addresses** {report.suspicious_ips}  ")
     line(
         f"**Default zone** {report.default_tz} · **Trusted proxy ranges** {report.trusted_proxy_count}  "
@@ -38,6 +54,21 @@ def write(out, db, report):
         + f" | {sum(report.severity.values())} |"
     )
     line()
+    if report.comparison is not None:
+        line("## Changes since the previous report")
+        line()
+        line(
+            "Only reported findings are compared. Different input coverage or filters can change these counts."
+        )
+        line()
+        line(f"**New suspicious IPs** {report.comparison['new_suspicious_ips']}")
+        for ip in comparison.addresses(db):
+            line(f"- {ip}")
+        line()
+        line(f"**New CRITICAL findings** {report.comparison['new_critical']}")
+        for a in comparison.findings(db):
+            line(f"- {a['time']} · {a['ip']} · {a['rule']} · occurrences {a['occurrences']}")
+        line()
     line("## Source coverage")
     line()
     line("| Source | Gzip | Parsed | JSON | Unparsed | Excluded | XFF used | XFF ignored |")
@@ -89,14 +120,35 @@ def write(out, db, report):
         ]
         line("| " + " | ".join(map(cell, fields)) + " |")
     line()
-    line("Events include all parsed observations for each flagged address. A dash means no data.")
+    line("Events count the selected observations for each flagged address. A dash means no data.")
     line()
     line("A shared account alert is counted once overall and linked to each contributing address.")
     line()
+    if report.context_lines:
+        line(
+            f"Evidence includes up to {report.context_lines} adjacent records on each side in the same source. The > marker identifies the match."
+        )
+        line()
     line("## Critical & High Priority Findings")
     line()
     if not (report.severity["CRITICAL"] or report.severity["HIGH"]):
         line("No critical or high priority findings.")
+
+    def show_text(value):
+        line("    " + "".join(c if c.isprintable() else " " for c in value))
+
+    def show_proof(proof):
+        if not report.context_lines:
+            show_text(proof["text"])
+            return
+        pos = proof.get("record") or proof["line"]
+        for at, number, note in db.execute(
+            "SELECT pos,line,note FROM neighbors WHERE source=? AND pos BETWEEN ? AND ? ORDER BY pos",
+            (proof["source"], pos - report.context_lines, pos + report.context_lines),
+        ):
+            marker = ">" if at == pos else " "
+            item = f" · item {at}" if proof.get("record") else ""
+            show_text(f"{marker} line {number}{item} | {note}")
 
     def finding(alert):
         line(f"### {alert['severity']} · {alert['rule']} · {alert['ip']}")
@@ -120,7 +172,7 @@ def write(out, db, report):
                 ref += f" · XFF {proof['forwarding']}"
             line(f"{ref} · {proof['time']}")
             line()
-            line("    " + "".join(c if c.isprintable() else " " for c in proof["text"]))
+            show_proof(proof)
             line()
 
     for alert in alerts(db):

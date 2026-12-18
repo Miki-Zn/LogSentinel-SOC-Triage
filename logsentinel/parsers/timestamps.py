@@ -58,7 +58,7 @@ class Clock:
         if not isinstance(value, str):
             raise ValueError("Missing timestamp")
         if m := SYSLOG.fullmatch(value):
-            parts = (MONTHS.index(m[1]) + 1, *map(int, m.groups()[1:]))
+            parts = (MONTHS.index(m[1]) + 1, int(m[2]), int(m[3]), int(m[4]), int(m[5]))
             # Compare wall dates before conversion, including a leap day after year end.
             probe = datetime(2000, *parts)
             rollover = self.last is not None and self.last - probe > timedelta(days=180)

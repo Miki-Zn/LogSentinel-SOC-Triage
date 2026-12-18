@@ -48,8 +48,8 @@ def enrich(db, report, enabled, path):
     attempted = 0
     cache = None
     stopped = set()
-    ok = set()
-    failed = set()
+    ok: set[str] = set()
+    failed: set[str] = set()
     with requests.Session() as session:
         session.trust_env = False
         try:
@@ -60,7 +60,10 @@ def enrich(db, report, enabled, path):
                 if cache is None:
                     try:
                         cache = Cache(path)
-                    except (OSError, sqlite3.Error):
+                    except (OSError, sqlite3.Error) as exc:
+                        report.cache_issue = (
+                            "permissions" if isinstance(exc, PermissionError) else "unavailable"
+                        )
                         report.enrichment = "Unavailable"
                         for name in active:
                             report.providers[name] = "Unavailable"

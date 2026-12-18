@@ -6,6 +6,7 @@ import os
 from dataclasses import asdict
 from datetime import datetime
 from itertools import groupby
+from typing import Any
 
 from .enrichment.service import local_scope
 from .models import LogEvent
@@ -15,6 +16,7 @@ from .parsers.linux_auth import AuthParser
 from .rules.context import AccountFailures, CrossSource, LoginContext
 from .rules.ssh_rules import SSHRules
 from .rules.web_rules import WebRules
+from .selection import LEVELS, Selection
 
 DEFAULTS = dict(
     ssh_failures=10,
@@ -41,22 +43,47 @@ def initialize(db):
     PRAGMA cache_size=-4096;
     CREATE TABLE events(ip TEXT, stamp TEXT, seq INTEGER PRIMARY KEY, account BLOB, kind TEXT, body TEXT);
     CREATE TABLE alerts(stamp TEXT,trigger_seq INTEGER,seq INTEGER PRIMARY KEY,body TEXT);
+    CREATE TABLE neighbors(source TEXT, pos INTEGER, line INTEGER, note TEXT,
+                          PRIMARY KEY(source,pos)) WITHOUT ROWID;
     CREATE TABLE affected(ip TEXT,rule TEXT);
     CREATE TABLE suspects(ip TEXT PRIMARY KEY,events INTEGER,hits INTEGER,rules TEXT,reputation TEXT DEFAULT '{}');
     """)
 
 
-def ingest(db, report, kind, path, proxies=()):
+def ingest(db, report, kind, path, proxies=(), selection=None):
+    if selection is None:
+        selection = Selection()
     source = f"{kind}-{len(report.sources) + 1}"
-    stats = dict(
-        id=source, parsed=0, unparsed=0, excluded=0, structured=0, forwarded=0, ignored_xff=0
+    stats: dict[str, Any] = dict(
+        id=source,
+        outside_window=0,
+        other_ip=0,
+        allowlisted=0,
+        out_of_scope=0,
+        parsed=0,
+        unparsed=0,
+        excluded=0,
+        structured=0,
+        forwarded=0,
+        ignored_xff=0,
     )
     report.sources.append(stats)
+
+    def remember(line, index, text):
+        if report.context_lines:
+            db.execute("INSERT INTO neighbors VALUES(?,?,?,?)", (source, index or line, line, text))
+
     parser = AuthParser(report.syslog_year, report.default_tz)
     with open_export(path, report.max_input_mib * 1024 * 1024) as (stream, compressed):
         stats["gzip"] = compressed
         hint = (path.with_suffix("") if path.suffix.lower() == ".gz" else path).suffix.lower()
+        first_record = True
         for line, index, raw, item in records(stream, hint):
+            if first_record and report.context_lines and not index:
+                # The format sniffer skips leading blank lines. Keep their physical positions.
+                for blank in range(max(1, line - report.context_lines), line):
+                    remember(blank, 0, "[blank line]")
+            first_record = False
             try:
                 if not raw or "\x00" in raw:
                     raise ValueError("Invalid line")
@@ -74,22 +101,31 @@ def ingest(db, report, kind, path, proxies=()):
                     raise ValueError("Unsupported record")
             except (ValueError, OverflowError, RecursionError):
                 stats["unparsed"] += 1
+                remember(line, index, "[unparsed record]")
                 continue
             stats["parsed"] += 1
             stats["structured"] += int(is_json)
             stats["forwarded"] += int(event.forwarding == "used")
             stats["ignored_xff"] += int(event.forwarding == "ignored")
+            reason = selection.rejected(event)
+            if reason is None and not local_scope(event.client_ip):
+                reason = "out_of_scope"
+            if reason:
+                stats["excluded"] += 1
+                stats[reason] += 1
+                remember(line, index, "[excluded record]")
+                continue
             stamp = event.time.isoformat(timespec="microseconds")
             report.first = min(report.first or stamp, stamp)
             report.last = max(report.last or stamp, stamp)
-            if not local_scope(event.client_ip):
-                stats["excluded"] += 1
-                continue
             evidence = (
                 raw
                 if report.evidence_mode == "raw"
                 else f"{event.kind} from {event.client_ip}"
                 + (f" [{event.status}]" if event.status else "")
+            )
+            remember(
+                line, index, evidence if report.evidence_mode == "raw" else f"{stamp} {evidence}"
             )
             body = [
                 event.method,
@@ -133,6 +169,9 @@ def restore(ip, stamp, account, kind, body):
 
 
 def save(db, report, alert, trigger_seq):
+    if LEVELS[alert.severity] < LEVELS[report.min_severity]:
+        report.skipped_by_severity += 1
+        return
     report.severity[alert.severity] += 1
     report.rules[alert.rule] += 1
     for signal in alert.signals:

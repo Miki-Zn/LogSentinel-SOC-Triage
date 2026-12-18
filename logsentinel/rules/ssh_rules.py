@@ -1,6 +1,6 @@
 from collections import deque
 
-from ..models import TriageAlert
+from ..models import LogEvent, TriageAlert
 
 FAILURES = {"Failed password", "Failed publickey", "Failed login", "Invalid user"}
 
@@ -10,7 +10,7 @@ class SSHRules:
 
     def __init__(self, config):
         self.c = config
-        self.failures = deque(maxlen=2 * config["ssh_failures"] + 1)
+        self.failures: deque[LogEvent] = deque(maxlen=2 * config["ssh_failures"] + 1)
         self.users = {}
         self.series = None
         self.level = 0

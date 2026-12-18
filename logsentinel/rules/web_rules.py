@@ -4,7 +4,7 @@ import re
 from collections import deque
 from urllib.parse import unquote, unquote_plus
 
-from ..models import TriageAlert
+from ..models import LogEvent, TriageAlert
 
 TOOLS = re.compile(r"\b(sqlmap|nikto|dirbuster|gobuster|masscan|nuclei)\b", re.I)
 SENSITIVE = re.compile(r"(?:^|/)(?:\.env|\.git/config|wp-login\.php|phpmyadmin)(?:/|$)", re.I)
@@ -27,7 +27,7 @@ class WebRules:
         self.quiet_static = quiet_static
         self.suppressed = 0
         self.active = False
-        self.errors = deque(maxlen=config["web_errors"] + 1)
+        self.errors: deque[LogEvent] = deque(maxlen=config["web_errors"] + 1)
 
     def check(self, e):
         path, _, query = e.uri.partition("?")
